@@ -162,10 +162,14 @@ class PipelineManager {
     ];
     const audiowmark = spawn(AUDIOWMARK_BIN, awmArgs, { stdio: ['pipe', 'pipe', 'pipe'] });
 
-    // 3. ffmpeg: 水印音频 stdin → AAC → FLV stdout
+    // 3. ffmpeg: 水印音频(stdin) + 原视频(FLV源) → 混流 FLV stdout
     const ffmpegOut = spawn(FFMPEG_BIN, [
       '-f', 'wav',
-      '-i', 'pipe:0',
+      '-i', 'pipe:0',            // 水印音频 (stdin)
+      '-i', flvUrl,              // 原始 FLV（取视频轨）
+      '-map', '0:a',             // 音频来自水印
+      '-map', '1:v',             // 视频来自原流（passthrough）
+      '-c:v', 'copy',            // 视频不编码，直接复制
       '-c:a', 'aac',
       '-b:a', '128k',
       '-f', 'flv',

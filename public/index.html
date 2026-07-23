@@ -157,6 +157,26 @@
     object-fit: contain;
   }
 
+  /* ── 双播放器 ────────────────────────── */
+  .player-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .player-col {
+    display: flex;
+    flex-direction: column;
+  }
+  .player-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 4px;
+    padding: 2px 8px;
+  }
+  .player-col:first-child .player-label { color: var(--accent); }
+
   /* ── 录制区 ───────────────────────────── */
   .record-bar {
     display: flex;
@@ -296,6 +316,7 @@
     .stats-row { gap: 6px; }
     .stat-tile { min-width: 60px; padding: 6px 10px; }
     .file-row { flex-direction: column; align-items: flex-start; }
+    .player-split { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -340,8 +361,19 @@
   <!-- ═══════════════════════════════════════════ -->
   <div class="card" id="playerCard" style="display:none">
     <h2>实时播放</h2>
-    <div class="player-wrapper">
-      <video id="video" controls playsinline></video>
+    <div class="player-split">
+      <div class="player-col">
+        <div class="player-label">水印流</div>
+        <div class="player-wrapper">
+          <video id="videoWm" controls playsinline></video>
+        </div>
+      </div>
+      <div class="player-col">
+        <div class="player-label">原始流 (静音)</div>
+        <div class="player-wrapper">
+          <video id="videoRaw" controls playsinline muted></video>
+        </div>
+      </div>
     </div>
     <div id="liveStats" class="stats-row"></div>
   </div>
@@ -389,7 +421,8 @@
 // ── 全局状态 ──────────────────────────────────────────
 let currentStreamId = null;
 let currentMode = 'short';
-let flvPlayer = null;
+let flvPlayerWm = null;
+let flvPlayerRaw = null;
 
 let mediaRecorder = null;
 let recordedChunks = [];
@@ -404,7 +437,8 @@ const $btnStop   = document.getElementById('btnStop');
 const $btnRecord = document.getElementById('btnRecord');
 const $btnDecode   = document.getElementById('btnDecode');
 const $btnDownload = document.getElementById('btnDownload');
-const $video     = document.getElementById('video');
+const $videoWm     = document.getElementById('videoWm');
+const $videoRaw    = document.getElementById('videoRaw');
 const $recordTimer   = document.getElementById('recordTimer');
 const $recordHint    = document.getElementById('recordHint');
 const $decodeResult  = document.getElementById('decodeResult');
@@ -494,8 +528,8 @@ async function stopStream() {
   }
 }
 
-// ── FLV 播放器 ────────────────────────────────────────
-function initPlayer(flvUrl) {
+// ── FLV 播放器（水印流 + 原始流对比）─────────────────
+function initPlayer(wmFlvUrl) {
   destroyPlayer();
 
   if (!flvjs.isSupported()) {
@@ -503,29 +537,39 @@ function initPlayer(flvUrl) {
     return;
   }
 
-  flvPlayer = flvjs.createPlayer({
-    type: 'flv',
-    url: flvUrl,
-    isLive: true,
-    hasAudio: true,
-    hasVideo: false,
-    enableStashBuffer: false,  // 直播不需要缓冲
-    autoCleanupSourceBuffer: true,
+  const flvUrl = $flvUrl.value.trim();
+
+  // 水印流
+  flvPlayerWm = flvjs.createPlayer({
+    type: 'flv', url: wmFlvUrl, isLive: true,
+    hasAudio: true, hasVideo: true,
+    enableStashBuffer: false, autoCleanupSourceBuffer: true,
   });
-  flvPlayer.attachMediaElement($video);
-  flvPlayer.load();
-  // MSE 需要用户手势才能播放，让用户点 video 上的播放按钮
-  $video.play().catch(() => { /* 首次自动播放可能被阻止 */ });
+  flvPlayerWm.attachMediaElement($videoWm);
+  flvPlayerWm.load();
+  $videoWm.play().catch(() => {});
+
+  // 原始流（静音对比延迟）
+  flvPlayerRaw = flvjs.createPlayer({
+    type: 'flv', url: flvUrl, isLive: true,
+    hasAudio: false, hasVideo: true,
+    enableStashBuffer: false, autoCleanupSourceBuffer: true,
+  });
+  flvPlayerRaw.attachMediaElement($videoRaw);
+  flvPlayerRaw.load();
+  $videoRaw.muted = true;
+  $videoRaw.play().catch(() => {});
 }
 
 function destroyPlayer() {
-  if (flvPlayer) {
-    try { flvPlayer.destroy(); } catch { /* ignore */ }
-    flvPlayer = null;
+  for (const p of [flvPlayerWm, flvPlayerRaw]) {
+    if (p) { try { p.destroy(); } catch { /* ignore */ } }
   }
-  $video.pause();
-  $video.removeAttribute('src');
-  $video.load();
+  flvPlayerWm = null;
+  flvPlayerRaw = null;
+  for (const v of [$videoWm, $videoRaw]) {
+    v.pause(); v.removeAttribute('src'); v.load();
+  }
 }
 
 // ── 录制 ──────────────────────────────────────────────
@@ -541,7 +585,7 @@ async function startRecord() {
   recordedChunks = [];
   let stream;
   try {
-    stream = $video.captureStream();
+    stream = $videoWm.captureStream();
   } catch {
     toast('无法捕获播放器音频流', true);
     return;
