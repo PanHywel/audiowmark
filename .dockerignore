@@ -1,0 +1,9 @@
+node_modules/
+dist/
+live/
+uploads/
+keys/
+*.log
+.git/
+design/
+.DS_Store

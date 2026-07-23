@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#
+# audiowmark 包装脚本 — 通过 Docker 运行 Linux 版 audiowmark
+# 用法和原生 audiowmark 完全相同
+#
+# 示例:
+#   audiowmark gen-key keys/watermark.key
+#   audiowmark add in.wav out.wav mymessage --key keys/watermark.key
+#   audiowmark get out.wav --key keys/watermark.key
+#   ... | audiowmark add - - mymessage --key keys/watermark.key --format wav-pipe | ...
+#
+
+IMAGE="audiowmark-builder"
+
+# Docker run 参数:
+#   -i  保持 stdin（管道模式必需）
+#   --rm  用完即删容器
+#   -v   挂载当前目录，让 audiowmark 能读写本地文件
+#   -w   容器内工作目录
+exec docker run -i --rm \
+  -v "$(pwd):$(pwd)" \
+  -v /tmp:/tmp \
+  -w "$(pwd)" \
+  "$IMAGE" \
+  /output/bin/audiowmark "$@"

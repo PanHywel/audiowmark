@@ -1,0 +1,10 @@
+node_modules/
+dist/
+live/
+uploads/
+keys/
+*.log
+.DS_Store
+
+# Docker 提取的 Linux 运行时库（重建 Docker 镜像即可恢复）
+vendor/lib/

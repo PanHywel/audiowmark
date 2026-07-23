@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>直播音频取证水印 Demo</title>
+<style>
+  :root {
+    --bg: #0f0f14;
+    --surface: #1a1a24;
+    --border: #2a2a3a;
+    --text: #e0e0e8;
+    --muted: #8888a0;
+    --accent: #6c5ce7;
+    --accent-hover: #7c6cf7;
+    --danger: #e74c3c;
+    --danger-hover: #ff5c4c;
+    --success: #2ecc71;
+    --radius: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px 16px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+  header h1 {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  header p {
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin-top: 4px;
+  }
+
+  /* ── 卡片 ─────────────────────────────── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 12px;
+    color: var(--text);
+  }
+
+  /* ── 表单 ─────────────────────────────── */
+  .form-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .form-row > * { flex: 1; min-width: 160px; }
+
+  input, button, select {
+    font-family: inherit;
+    font-size: 0.9rem;
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    transition: all 0.15s;
+  }
+
+  select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    cursor: pointer;
+  }
+  select:focus { outline: none; border-color: var(--accent); }
+
+  input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    width: 100%;
+  }
+  input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(108, 92, 231, 0.2);
+  }
+
+  button {
+    cursor: pointer;
+    font-weight: 600;
+    border: none;
+    white-space: nowrap;
+    transition: all 0.2s;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-danger:hover { background: var(--danger-hover); }
+  .btn-outline {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  button.loading { opacity: 0.7; pointer-events: none; animation: pulse 1.2s ease-in-out infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.7; }
+    50% { opacity: 0.4; }
+  }
+
+  /* ── 状态标签 ─────────────────────────── */
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 100px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .badge-idle { background: var(--border); color: var(--muted); }
+  .badge-live { background: rgba(46, 204, 113, 0.15); color: var(--success); }
+  .badge-error { background: rgba(231, 76, 60, 0.15); color: var(--danger); }
+
+  /* ── 播放器 ───────────────────────────── */
+  .player-wrapper {
+    background: #000;
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  video {
+    width: 100%;
+    display: block;
+    max-height: 240px;
+    object-fit: contain;
+  }
+
+  /* ── 录制区 ───────────────────────────── */
+  .record-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .record-timer {
+    font-variant-numeric: tabular-nums;
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--accent);
+    min-width: 60px;
+  }
+
+  /* ── 结果区 ───────────────────────────── */
+  .result-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    font-family: "JetBrains Mono", "Fira Code", monospace;
+    font-size: 0.85rem;
+    min-height: 40px;
+    word-break: break-all;
+  }
+  .result-box.success { border-color: var(--success); }
+  .result-box.error { border-color: var(--danger); }
+
+  /* ── 流列表 ───────────────────────────── */
+  .stream-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .stream-item:last-child { border-bottom: none; }
+  .stream-meta { flex: 1; min-width: 200px; }
+  .stream-meta .url { font-size: 0.82rem; color: var(--muted); word-break: break-all; }
+  .stream-meta .id { font-size: 0.75rem; color: var(--muted); }
+
+  /* ── Toast ────────────────────────────── */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 20px;
+    font-size: 0.85rem;
+    animation: slideIn 0.25s ease;
+    z-index: 100;
+    max-width: 360px;
+  }
+  @keyframes slideIn { from { transform: translateY(20px); opacity: 0; } }
+  .toast.error { border-color: var(--danger); }
+
+  /* ── 提示 ─────────────────────────────── */
+  .hint {
+    font-size: 0.78rem;
+    padding: 6px 10px;
+    border-radius: 6px;
+    margin-top: 8px;
+  }
+  .hint-warn { background: rgba(231, 76, 60, 0.1); color: var(--danger); border: 1px solid rgba(231, 76, 60, 0.2); }
+  .hint-info { background: rgba(108, 92, 231, 0.1); color: var(--accent); border: 1px solid rgba(108, 92, 231, 0.2); }
+
+  /* ── 统计磁贴 ─────────────────────────── */
+  .stats-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .stat-tile {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 14px;
+    text-align: center;
+    min-width: 80px;
+    flex: 1;
+  }
+  .stat-tile .val {
+    font-size: 1rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .stat-tile .lbl {
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* ── 延迟/信息条 ──────────────────────── */
+  .latency-bar {
+    margin-top: 8px;
+    font-size: 0.82rem;
+    color: var(--muted);
+    padding: 6px 0;
+  }
+
+  /* ── 文件选择行 ───────────────────────── */
+  .file-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .file-row .filename {
+    font-size: 0.82rem;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    max-width: 260px;
+  }
+
+  /* ── 无障碍 ───────────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* ── 响应式 ──────────────────────────── */
+  @media (max-width: 600px) {
+    .form-row { flex-direction: column; }
+    .record-bar { flex-direction: column; align-items: flex-start; }
+    .stats-row { gap: 6px; }
+    .stat-tile { min-width: 60px; padding: 6px 10px; }
+    .file-row { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <header>
+    <h1>直播音频取证水印</h1>
+    <p>FLV 直播流 → audiowmark 嵌入水印 → HTTP-FLV 实时播放 → 录制解码验证</p>
+  </header>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- 控制面板                                  -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="card">
+    <h2>流控制</h2>
+    <div class="form-row">
+      <input id="flvUrl" type="url" placeholder="FLV 直播流地址 (RTMP/HTTP-FLV)" value="https://play.263cv.net/cv_live/2079036698280349794_hd.flv?auth_key=1784780425-0-0-6c6cbca029c461c2ab3df52e6e63f347">
+      <input id="userId" type="text" placeholder="User ID (水印标识)" value="user-001" maxlength="20">
+      <select id="wmMode" onchange="onModeChange()">
+        <option value="short">快速 (16-bit, ~3s)</option>
+        <option value="full">完整 (128-bit, ~8s)</option>
+      </select>
+      <button class="btn-primary" id="btnStart" onclick="startStream()">启动</button>
+      <button class="btn-danger" id="btnStop" onclick="stopStream()" disabled>停止</button>
+    </div>
+    <div id="modeHint" class="hint hint-warn">快速模式仅嵌入 User ID 的 <strong>前 2 个字符</strong>（16-bit = 2 字节）。当前: <strong id="modeHintVal">us</strong></div>
+    <div id="latencyBar" class="latency-bar" style="display:none"></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- 活跃流列表                                -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="card" id="streamListCard" style="display:none">
+    <h2>活跃流</h2>
+    <div id="streamList"></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- 播放器                                    -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="card" id="playerCard" style="display:none">
+    <h2>实时播放</h2>
+    <div class="player-wrapper">
+      <video id="video" controls playsinline></video>
+    </div>
+    <div id="liveStats" class="stats-row"></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- 录制取证                                  -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="card" id="recordCard" style="display:none">
+    <h2>录制取证</h2>
+    <p style="font-size:0.82rem;color:var(--muted);margin-bottom:10px" id="recordHintText">
+      录制至少 <strong>4 秒</strong>（快速模式）或 <strong>8 秒</strong>（完整模式）
+    </p>
+    <div class="record-bar">
+      <button class="btn-outline" id="btnRecord" onclick="toggleRecord()">开始录制</button>
+      <span class="record-timer" id="recordTimer">0.0s</span>
+      <span id="recordHint" style="font-size:0.82rem;color:var(--muted)"></span>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- 解码结果                                  -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="card" id="decodeCard" style="display:none">
+    <h2>解码验证</h2>
+    <div class="file-row">
+      <button class="btn-primary" id="btnDecode" onclick="uploadAndDecode()" disabled>上传并解码</button>
+      <button class="btn-outline" id="btnDownload" onclick="downloadRecording()" disabled>下载录音</button>
+      <span class="filename" id="decodeFileName"></span>
+    </div>
+    <div class="file-row">
+      <input type="file" id="fileInput" accept="audio/*" onchange="onFilePicked()" style="display:none">
+      <button class="btn-outline" id="btnPickFile" onclick="document.getElementById('fileInput').click()">选择文件解码</button>
+      <span class="filename" id="pickFileName"></span>
+    </div>
+    <div class="result-box" id="decodeResult">
+      <span style="color:var(--muted)">尚未解码</span>
+    </div>
+  </div>
+
+</div>
+
+<script src="/flv.min.js"></script>
+
+<script>
+// ── 全局状态 ──────────────────────────────────────────
+let currentStreamId = null;
+let currentMode = 'short';
+let flvPlayer = null;
+
+let mediaRecorder = null;
+let recordedChunks = [];
+let recordStartTime = null;
+let recordTimerInterval = null;
+
+// ── DOM 引用 ──────────────────────────────────────────
+const $flvUrl    = document.getElementById('flvUrl');
+const $userId    = document.getElementById('userId');
+const $btnStart  = document.getElementById('btnStart');
+const $btnStop   = document.getElementById('btnStop');
+const $btnRecord = document.getElementById('btnRecord');
+const $btnDecode   = document.getElementById('btnDecode');
+const $btnDownload = document.getElementById('btnDownload');
+const $video     = document.getElementById('video');
+const $recordTimer   = document.getElementById('recordTimer');
+const $recordHint    = document.getElementById('recordHint');
+const $decodeResult  = document.getElementById('decodeResult');
+const $decodeFileName = document.getElementById('decodeFileName');
+const $streamList    = document.getElementById('streamList');
+
+// ── Toast ─────────────────────────────────────────────
+function toast(msg, error) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (error ? ' error' : '');
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+// ── API 封装 ──────────────────────────────────────────
+const API = {
+  startStream(url, userId, mode) {
+    return fetch('/api/streams', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, userId, mode }),
+    }).then(r => r.json().then(d => r.ok ? d : Promise.reject(d)));
+  },
+  stopStream(streamId) {
+    return fetch(`/api/streams/${streamId}`, { method: 'DELETE' })
+      .then(r => r.json().then(d => r.ok ? d : Promise.reject(d)));
+  },
+  listStreams() {
+    return fetch('/api/streams').then(r => r.json());
+  },
+  decode(audioBlob, mode) {
+    const fd = new FormData();
+    fd.append('audio', audioBlob, 'recording.wav');
+    fd.append('mode', mode);
+    return fetch('/api/decode', { method: 'POST', body: fd })
+      .then(r => r.json().then(d => r.ok ? d : Promise.reject(d)));
+  },
+};
+
+// ── 启动流 ────────────────────────────────────────────
+async function startStream() {
+  const url = $flvUrl.value.trim();
+  const userId = $userId.value.trim();
+  const mode = document.getElementById('wmMode').value;
+  if (!url) { toast('请输入 FLV 直播流地址', true); return; }
+  if (!userId) { toast('请输入 User ID', true); return; }
+
+  currentMode = mode;
+  $btnStart.disabled = true;
+  const t0 = Date.now();
+  try {
+    const info = await API.startStream(url, userId, mode);
+    currentStreamId = info.streamId;
+    const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+    toast(`流已启动 (${elapsed}s): ${info.streamId.slice(0, 8)}...`);
+
+    // 延迟条
+    const bar = document.getElementById('latencyBar');
+    bar.style.display = '';
+    bar.innerHTML = `启动耗时: <strong>${info.startupLatency || elapsed + 's'}</strong> &nbsp;|&nbsp; 模式: ${mode === 'short' ? '16-bit' : '128-bit'}`;
+
+    $btnStop.disabled = false;
+    $btnStart.disabled = true;
+    showCards(true);
+    initPlayer(info.flvUrl);
+    startStatsPolling();
+    refreshStreamList();
+  } catch (err) {
+    toast(`启动失败: ${err.error || err.message}`, true);
+    $btnStart.disabled = false;
+  }
+}
+
+// ── 停止流 ────────────────────────────────────────────
+async function stopStream() {
+  if (!currentStreamId) return;
+  $btnStop.disabled = true;
+  try {
+    await API.stopStream(currentStreamId);
+    toast('流已停止');
+    resetAll();
+    refreshStreamList();
+  } catch (err) {
+    toast(`停止失败: ${err.error || err.message}`, true);
+    $btnStop.disabled = false;
+  }
+}
+
+// ── FLV 播放器 ────────────────────────────────────────
+function initPlayer(flvUrl) {
+  destroyPlayer();
+
+  if (!flvjs.isSupported()) {
+    toast('浏览器不支持 flv.js', true);
+    return;
+  }
+
+  flvPlayer = flvjs.createPlayer({
+    type: 'flv',
+    url: flvUrl,
+    isLive: true,
+    hasAudio: true,
+    hasVideo: false,
+    enableStashBuffer: false,  // 直播不需要缓冲
+    autoCleanupSourceBuffer: true,
+  });
+  flvPlayer.attachMediaElement($video);
+  flvPlayer.load();
+  // MSE 需要用户手势才能播放，让用户点 video 上的播放按钮
+  $video.play().catch(() => { /* 首次自动播放可能被阻止 */ });
+}
+
+function destroyPlayer() {
+  if (flvPlayer) {
+    try { flvPlayer.destroy(); } catch { /* ignore */ }
+    flvPlayer = null;
+  }
+  $video.pause();
+  $video.removeAttribute('src');
+  $video.load();
+}
+
+// ── 录制 ──────────────────────────────────────────────
+async function toggleRecord() {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    stopRecord();
+    return;
+  }
+  startRecord();
+}
+
+async function startRecord() {
+  recordedChunks = [];
+  let stream;
+  try {
+    stream = $video.captureStream();
+  } catch {
+    toast('无法捕获播放器音频流', true);
+    return;
+  }
+
+  // 仅录制音频轨道
+  const audioTracks = stream.getAudioTracks();
+  if (audioTracks.length === 0) {
+    toast('播放器中没有音频轨道', true);
+    return;
+  }
+
+  const audioStream = new MediaStream(audioTracks);
+
+  let mimeType = 'audio/webm;codecs=opus';
+  if (!MediaRecorder.isTypeSupported(mimeType)) {
+    mimeType = 'audio/webm';
+  }
+  if (!MediaRecorder.isTypeSupported(mimeType)) {
+    mimeType = 'audio/mp4';
+  }
+
+  mediaRecorder = new MediaRecorder(audioStream, { mimeType });
+  mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+  mediaRecorder.onstop = () => {
+    clearInterval(recordTimerInterval);
+    const blob = new Blob(recordedChunks, { type: mimeType });
+    $btnDecode.disabled = false;
+    $btnDownload.disabled = false;
+    $btnDecode.dataset.blobType = mimeType;
+    // 存储 blob 供上传使用
+    $btnDecode._blob = blob;
+    $btnRecord.textContent = '重新录制';
+    $recordHint.textContent = `已录制 ${recordedChunks.length} 个片段，共 ${(blob.size / 1024).toFixed(1)} KB`;
+    $decodeFileName.textContent = `recording.${mimeType.includes('webm') ? 'webm' : 'm4a'}`;
+  };
+
+  mediaRecorder.start(1000); // 每秒一个 dataavailable 事件
+  recordStartTime = Date.now();
+  $btnRecord.textContent = '停止录制';
+  $btnRecord.style.background = 'var(--danger)';
+  $btnRecord.style.color = '#fff';
+  $btnRecord.style.borderColor = 'transparent';
+  $btnDecode.disabled = true;
+  $btnDownload.disabled = true;
+  const minRecord = currentMode === 'short' ? 4 : 8;
+  $recordHint.textContent = `录制中... 请至少录制 ${minRecord} 秒`;
+  document.getElementById('decodeCard').style.display = '';
+
+  recordTimerInterval = setInterval(() => {
+    const elapsed = ((Date.now() - recordStartTime) / 1000).toFixed(1);
+    $recordTimer.textContent = `${elapsed}s`;
+    if (parseFloat(elapsed) >= minRecord) {
+      $recordHint.textContent = `已录够 ${minRecord} 秒，可以停止录制`;
+    }
+  }, 100);
+}
+
+function stopRecord() {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    $btnRecord.textContent = '重新录制';
+    $btnRecord.style.background = '';
+    $btnRecord.style.color = '';
+    $btnRecord.style.borderColor = '';
+  }
+}
+
+// ── 上传解码 ──────────────────────────────────────────
+async function uploadAndDecode() {
+  const blob = $btnDecode._blob;
+  if (!blob) {
+    toast('请先录制音频', true);
+    return;
+  }
+
+  $btnDecode.disabled = true;
+  $btnDecode.classList.add('loading');
+  $btnDecode.textContent = '解码中...';
+  $decodeResult.innerHTML = '<span style="color:var(--muted)">解码中...</span>';
+  $decodeResult.className = 'result-box';
+
+  try {
+    const result = await API.decode(blob, currentMode);
+    if (result.userId) {
+      const isShort = currentMode === 'short';
+      const expect = isShort ? $userId.value.trim().slice(0, 2) : $userId.value.trim().slice(0, 16);
+      const match = result.userId === expect;
+      $decodeResult.innerHTML = `
+        <div>解码结果: <strong>${escapeHtml(result.userId)}</strong> (${isShort ? '16-bit' : '128-bit'})</div>
+        <div style="margin-top:4px;color:${match ? 'var(--success)' : 'var(--danger)'}">
+          ${match ? `匹配 (期望 "${expect}")` : `不匹配 (期望 "${expect}"，实际 "${result.userId}")`}
+        </div>
+        <div style="margin-top:6px;display:flex;gap:16px;flex-wrap:wrap;font-size:0.82rem;color:var(--muted)">
+          ${result.syncScore != null ? `<span>同步分数: <strong>${result.syncScore.toFixed(3)}</strong></span>` : ''}
+          ${result.errorRate != null ? `<span>错误率: <strong>${result.errorRate.toFixed(3)}</strong></span>` : ''}
+        </div>
+        <div style="margin-top:6px;color:var(--muted);font-size:0.75rem;max-height:80px;overflow-y:auto">${escapeHtml(result.raw)}</div>
+      `;
+      $decodeResult.className = 'result-box success';
+    } else {
+      $decodeResult.innerHTML = `<span style="color:var(--danger)">未检测到水印</span>
+        <div style="color:var(--muted);font-size:0.75rem;max-height:80px;overflow-y:auto">${escapeHtml(result.raw)}</div>`;
+      $decodeResult.className = 'result-box error';
+    }
+  } catch (err) {
+    $decodeResult.innerHTML = `<span style="color:var(--danger)">解码失败: ${escapeHtml(err.error || err.message)}</span>`;
+    $decodeResult.className = 'result-box error';
+  } finally {
+    $btnDecode.disabled = false;
+    $btnDecode.classList.remove('loading');
+    $btnDecode.textContent = '上传并解码';
+  }
+}
+
+// ── 手动选择文件解码 ──────────────────────────────────
+function onFilePicked() {
+  const input = document.getElementById('fileInput');
+  const file = input.files[0];
+  if (!file) return;
+
+  document.getElementById('pickFileName').textContent = file.name;
+  document.getElementById('decodeFileName').textContent = file.name;
+  $btnDecode._blob = file;
+  $btnDecode.disabled = false;
+  $btnDownload.disabled = false;
+  document.getElementById('decodeCard').style.display = '';
+  toast(`已选择: ${file.name}`);
+}
+
+// ── 下载录音/文件 ──────────────────────────────────────
+function downloadRecording() {
+  const blob = $btnDecode._blob;
+  if (!blob) { toast('请先录制或选择文件', true); return; }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const isFile = blob instanceof File && !(blob instanceof Blob === false);
+  const name = blob.name || `recording_${new Date().toISOString().replace(/[:.]/g, '-')}.${(blob.type || '').includes('webm') ? 'webm' : 'm4a'}`;
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── 流列表 ────────────────────────────────────────────
+async function refreshStreamList() {
+  try {
+    const { streams } = await API.listStreams();
+    const card = document.getElementById('streamListCard');
+    if (streams.length === 0) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = '';
+    $streamList.innerHTML = streams.map(s => `
+      <div class="stream-item">
+        <div class="stream-meta">
+          <span class="badge badge-live">LIVE</span>
+          <strong>${escapeHtml(s.userId)}</strong>
+          <div class="url">${escapeHtml(s.flvUrl)}</div>
+          <div class="id">ID: ${s.streamId}</div>
+        </div>
+        <button class="btn-danger" onclick="stopStreamById('${s.streamId}')" style="font-size:0.8rem;padding:6px 12px">停止</button>
+      </div>
+    `).join('');
+  } catch {
+    // 列表刷新失败忽略
+  }
+}
+
+async function stopStreamById(streamId) {
+  try {
+    await API.stopStream(streamId);
+    if (streamId === currentStreamId) resetAll();
+    refreshStreamList();
+  } catch (err) {
+    toast(`停止失败: ${err.error || err.message}`, true);
+  }
+}
+
+// ── 模式切换提示 ──────────────────────────────────────
+function onModeChange() {
+  const mode = document.getElementById('wmMode').value;
+  const hint = document.getElementById('modeHint');
+  const val = document.getElementById('modeHintVal');
+  const uid = $userId.value.trim() || 'us';
+  if (mode === 'short') {
+    hint.className = 'hint hint-warn';
+    hint.innerHTML = `快速模式仅嵌入 User ID 的 <strong>前 2 个字符</strong>（16-bit = 2 字节）。当前: <strong id="modeHintVal">${escapeHtml(uid.slice(0, 2))}</strong>`;
+  } else {
+    hint.className = 'hint hint-info';
+    hint.innerHTML = `完整模式嵌入最多 16 个字符（128-bit）。延迟约 8-10 秒。当前: <strong id="modeHintVal">${escapeHtml(uid.slice(0, 16))}</strong>`;
+  }
+}
+// 绑定 userId 输入框的输入事件
+document.getElementById('userId').addEventListener('input', onModeChange);
+
+// ── 辅助 ──────────────────────────────────────────────
+function showCards(show) {
+  document.getElementById('playerCard').style.display = show ? '' : 'none';
+  document.getElementById('recordCard').style.display = show ? '' : 'none';
+  document.getElementById('decodeCard').style.display = show ? '' : 'none';
+}
+
+function resetAll() {
+  stopRecord();
+  destroyPlayer();
+  stopStatsPolling();
+  currentStreamId = null;
+  document.getElementById('liveStats').innerHTML = '';
+  document.getElementById('latencyBar').style.display = 'none';
+  $btnStart.disabled = false;
+  $btnStop.disabled = true;
+  $btnDecode.disabled = true;
+  $btnDownload.disabled = true;
+  $btnDecode._blob = null;
+  recordedChunks = [];
+  $recordTimer.textContent = '0.0s';
+  $recordHint.textContent = '';
+  $decodeFileName.textContent = '';
+  $decodeResult.innerHTML = '<span style="color:var(--muted)">尚未解码</span>';
+  $decodeResult.className = 'result-box';
+  showCards(false);
+}
+
+function escapeHtml(str) {
+  const el = document.createElement('div');
+  el.textContent = str;
+  return el.innerHTML;
+}
+
+// ── 实时统计轮询 ──────────────────────────────────────
+let statsTimer = null;
+
+function startStatsPolling() {
+  stopStatsPolling();
+  statsTimer = setInterval(async () => {
+    if (!currentStreamId) return;
+    try {
+      const resp = await fetch(`/api/streams/${currentStreamId}`);
+      const data = await resp.json();
+      if (data.stats) {
+        const s = data.stats;
+        const delay = s.time ? `${s.time.toFixed(1)}s` : '--';
+        document.getElementById('liveStats').innerHTML =
+          `<div class="stat-tile"><div class="val">${s.sizeKB}kB</div><div class="lbl">已输出</div></div>` +
+          `<div class="stat-tile"><div class="val">${delay}</div><div class="lbl">时长</div></div>` +
+          `<div class="stat-tile"><div class="val">${s.bitrate}</div><div class="lbl">码率</div></div>` +
+          `<div class="stat-tile"><div class="val">${s.speed}</div><div class="lbl">速度</div></div>`;
+      }
+    } catch { /* ignore */ }
+  }, 2000);
+}
+
+function stopStatsPolling() {
+  if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
+}
+</script>
+
+</body>
+</html>

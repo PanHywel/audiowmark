@@ -1,0 +1,18 @@
+version: "3.8"
+
+services:
+  audiowmark:
+    build: .
+    container_name: audiowmark-live
+    ports:
+      - "3000:3000"
+    volumes:
+      # 将 live/ 挂载到宿主机，方便直接访问 HLS 文件
+      - ./live:/app/live
+      # 持久化密钥
+      - ./keys:/app/keys
+    environment:
+      - PORT=3000
+      - KEY_FILE=/app/keys/watermark.key
+      - LIVE_DIR=/app/live
+    restart: unless-stopped
