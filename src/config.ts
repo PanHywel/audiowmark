@@ -9,8 +9,20 @@ export const KEY_FILE = process.env.KEY_FILE || path.resolve('keys/watermark.key
 /** 解码上传临时目录 */
 export const UPLOAD_DIR = process.env.UPLOAD_DIR || path.resolve('uploads');
 
-/** audiowmark 可执行文件路径（优先用项目自带的 Docker 包装脚本） */
-export const AUDIOWMARK_BIN = process.env.AUDIOWMARK_BIN || path.resolve('vendor/bin/audiowmark');
+/** audiowmark 可执行文件路径 */
+function resolveAudiowmarkBin(): string {
+  if (process.env.AUDIOWMARK_BIN) return process.env.AUDIOWMARK_BIN;
+  // Docker 容器内 audiowmark 在 PATH 中，优先用原生二进制
+  const { execSync } = require('child_process');
+  try {
+    execSync('which audiowmark', { stdio: 'ignore' });
+    return 'audiowmark';
+  } catch {
+    // 本地 macOS 用 Docker 包装脚本
+    return path.resolve('vendor/bin/audiowmark');
+  }
+}
+export const AUDIOWMARK_BIN = resolveAudiowmarkBin();
 
 /** ffmpeg 可执行文件路径 */
 export const FFMPEG_BIN = process.env.FFMPEG_BIN || 'ffmpeg';
